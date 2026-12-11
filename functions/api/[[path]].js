@@ -1,3 +1,4 @@
+import {publishToGitHub} from '../../lib/github.js';
 const enc=new TextEncoder();
 const json=(body,status=200,headers={})=>Response.json(body,{status,headers:{'Cache-Control':'no-store','X-Content-Type-Options':'nosniff',...headers}});
 const hex=b=>Array.from(new Uint8Array(b),x=>x.toString(16).padStart(2,'0')).join('');
@@ -24,7 +25,7 @@ export function validateContent(data){
    if(!Array.isArray(item.images)||item.images.length>40)fail('Invalid images.');
    out.images=item.images.map(s=>{text(s,300);if(!/^(assets\/[^/]+|\/api\/media\/[a-f0-9-]+\.(jpg|png|webp|pdf))$/.test(s)||s.endsWith('.pdf'))fail('Invalid image path.');return s});
    out.publication=text(item.publication||'',1000);
-   if(out.publication&&!/^\/api\/media\/[a-f0-9-]+\.pdf$/.test(out.publication)&&!/^https:\/\//.test(out.publication))fail('Use an HTTPS publication link.');
+   if(out.publication&&!/^\/api\/media\/[a-f0-9-]+\.pdf$/.test(out.publication)&&!/^assets\/[a-f0-9-]+\.pdf$/.test(out.publication)&&!/^https:\/\//.test(out.publication))fail('Use an HTTPS publication link.');
    result[kind].push(out);
   }
  }
@@ -56,11 +57,15 @@ export async function onRequest({request:req,env}){
  const token=(req.headers.get('cookie')||'').match(/(?:^|;\s*)kiko_session=([a-f0-9]{64})(?:;|$)/)?.[1];
  const session=token?await db.prepare('SELECT token FROM sessions WHERE token=? AND expires>?').bind(await digest(token),now).first():null;
  if(path.startsWith('media/')&&req.method==='GET'){
-  if(!env.MEDIA)return json({error:'Media storage is not configured.'},503);
   if(!session){const row=await db.prepare('SELECT published FROM content WHERE id=1').first();const content=row?JSON.parse(row.published):{works:[],shows:[]};if(![...content.works,...content.shows].some(x=>x.images.includes(url.pathname)||x.publication===url.pathname))return json({error:'Not found.'},404)}
   const key=path.slice(6);if(!/^[a-f0-9-]+\.(jpg|png|webp|pdf)$/.test(key))return json({error:'Not found.'},404);
-  const obj=await env.MEDIA.get(key);if(!obj)return json({error:'Not found.'},404);
-  return new Response(obj.body,{headers:{'Content-Type':obj.httpMetadata.contentType,'Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff','Content-Security-Policy':"default-src 'none'; sandbox"}});
+  const media=await db.prepare('SELECT type,size,github_sha FROM media WHERE id=?').bind(key).first();if(!media)return json({error:'Not found.'},404);
+  // Prefer the deployed GitHub asset; staged bytes cover the brief deployment interval.
+  if(media.github_sha&&env.ASSETS){const asset=await env.ASSETS.fetch(new Request(new URL('/assets/'+key,req.url)));if(asset.ok&&asset.headers.get('content-type')?.split(';')[0]===media.type)return new Response(asset.body,{headers:{'Content-Type':media.type,'Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff'}})}
+  const chunks=await db.prepare('SELECT data FROM media_chunks WHERE media_id=? ORDER BY part').bind(key).all();
+  const bytes=new Uint8Array(media.size);let offset=0;for(const chunk of chunks.results){const part=atob(chunk.data);for(let i=0;i<part.length;i++)bytes[offset++]=part.charCodeAt(i)}
+  if(offset!==media.size)return json({error:'File unavailable.'},404);
+  return new Response(bytes,{headers:{'Content-Type':media.type,'Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff','Content-Security-Policy':"default-src 'none'; sandbox"}});
  }
  if(!session)return json({error:'Please sign in.'},401);
  if(path==='session'&&req.method==='GET')return json({ok:true});
@@ -70,18 +75,41 @@ export async function onRequest({request:req,env}){
  }
  if(path==='draft'&&req.method==='PUT'){
   const data=await body(req),content=validateContent(data.content),value=JSON.stringify(content);if(enc.encode(value).length>800000)fail('Content is too large. Please shorten some descriptions.',413);
+  const locked=await db.prepare('SELECT expires FROM publish_lock WHERE id=1').first();if(locked?.expires>now)fail('Publishing is in progress. Please wait before saving.',409);
   const row=await db.prepare('SELECT revision FROM content WHERE id=1').first();
   if(!row){if(data.revision!==0)fail('Content changed. Reload before saving.',409);const result=await db.prepare("INSERT OR IGNORE INTO content(id,draft,published,revision) VALUES(1,?,?,1)").bind(value,JSON.stringify(data.initial?publicContent(content):{works:[],shows:[],featuredShow:''})).run();if(!result.meta.changes)fail('Content changed. Reload before saving.',409);return json({revision:1})}
-  const result=await db.prepare('UPDATE content SET draft=?,revision=revision+1 WHERE id=1 AND revision=?').bind(value,data.revision).run();if(!result.meta.changes)fail('Content changed in another window. Reload before saving.',409);return json({revision:data.revision+1});
+  const result=await db.prepare('UPDATE content SET draft=?,revision=revision+1 WHERE id=1 AND revision=? AND NOT EXISTS(SELECT 1 FROM publish_lock WHERE expires>?)').bind(value,data.revision,now).run();if(!result.meta.changes)fail('Content changed in another window. Reload before saving.',409);return json({revision:data.revision+1});
  }
  if(path==='publish'&&req.method==='POST'){
-  const data=await body(req,1000),row=await db.prepare('SELECT draft,revision FROM content WHERE id=1').first();if(!row||row.revision!==data.revision)fail('Save the latest draft before publishing.',409);
-  const content=publicContent(validateContent(JSON.parse(row.draft)));
-  for(const item of [...content.works,...content.shows]){if(!item.images.length)fail(`Add an image to “${item.title}” before publishing.`);for(const file of [...item.images,item.publication].filter(x=>x?.startsWith('/api/media/'))){if(!env.MEDIA||!await env.MEDIA.head(file.slice(11)))fail('An uploaded file is missing. Please upload it again.')}}
-  const result=await db.prepare('UPDATE content SET published=?,published_at=?,revision=revision+1 WHERE id=1 AND revision=?').bind(JSON.stringify(content),new Date().toISOString(),data.revision).run();if(!result.meta.changes)fail('Content changed. Reload before publishing.',409);return json({revision:data.revision+1});
+  if(!env.GITHUB_TOKEN)fail('GitHub publishing has not been connected yet.',503);
+  const data=await body(req,1000),lockToken=crypto.randomUUID();
+  const lock=await db.prepare('UPDATE publish_lock SET token=?,expires=? WHERE id=1 AND expires<=?').bind(lockToken,now+600,now).run();
+  if(!lock.meta.changes)fail('Another publication is in progress. Please wait before trying again.',409);
+  try{
+   const row=await db.prepare('SELECT draft,revision FROM content WHERE id=1').first();if(!row||row.revision!==data.revision)fail('Save the latest draft before publishing.',409);
+   const content=publicContent(validateContent(JSON.parse(row.draft))),keys=new Set();
+   for(const item of [...content.works,...content.shows]){if(!item.images.length)fail(`Add an image to “${item.title}” before publishing.`);for(const file of [...item.images,item.publication].filter(x=>x?.startsWith('/api/media/')))keys.add(file.slice(11))}
+   const files=[];let newCount=0,totalBytes=0;
+   const mediaRows=await db.prepare('SELECT id,github_sha,size FROM media WHERE id IN (SELECT value FROM json_each(?))').bind(JSON.stringify([...keys])).all();
+   const mediaMap=new Map(mediaRows.results.map(m=>[m.id,m]));
+   for(const id of keys){
+    const media=mediaMap.get(id);if(!media)fail('An uploaded file is missing. Please upload it again.');
+    if(media.github_sha){files.push({id,sha:media.github_sha});continue}
+    // Keep each publish within the free runtime's request and memory limits.
+    newCount++;totalBytes+=media.size;if(newCount>10||totalBytes>30*1024*1024)fail('Publish up to 10 new files (30 MB total) at a time. Move other new items to the recycle bin, then restore and publish them next.');
+    const chunks=await db.prepare('SELECT data FROM media_chunks WHERE media_id=? ORDER BY part').bind(id).all();
+    const base64=chunks.results.map(x=>x.data).join('');if(!base64)fail('An uploaded file is missing.');files.push({id,base64});
+   }
+   const publication=await publishToGitHub(env,content,files);
+   const updates=publication.files.filter(file=>!mediaMap.get(file.id)?.github_sha).map(file=>db.prepare('UPDATE media SET github_sha=? WHERE id=?').bind(file.sha,file.id));
+   updates.push(db.prepare('UPDATE content SET published=?,published_at=?,revision=revision+1 WHERE id=1 AND revision=?').bind(JSON.stringify(content),new Date().toISOString(),data.revision));
+   await db.batch(updates);
+   return json({revision:data.revision+1,commit:publication.commit});
+  }finally{await db.prepare('UPDATE publish_lock SET expires=0,token=NULL WHERE id=1 AND token=?').bind(lockToken).run()}
  }
+
  if(path==='upload'&&req.method==='POST'){
-  if(!env.MEDIA)return json({error:'Image storage has not been configured.'},503);
+
   if(Number(req.headers.get('content-length'))>20*1024*1024)fail('Maximum file size is 20 MB.',413);
   const bytes=await req.arrayBuffer();if(bytes.byteLength>20*1024*1024)fail('Maximum file size is 20 MB.',413);
   const b=new Uint8Array(bytes),sig=String.fromCharCode(...b.slice(0,12));let ext,type;
@@ -90,7 +118,14 @@ export async function onRequest({request:req,env}){
   else if(sig.startsWith('RIFF')&&sig.slice(8)==='WEBP'){ext='webp';type='image/webp'}
   else if(sig.startsWith('%PDF-')){ext='pdf';type='application/pdf'}
   else fail('Choose a JPEG, PNG, WebP image or PDF.');
-  const key=`${crypto.randomUUID()}.${ext}`;await env.MEDIA.put(key,bytes,{httpMetadata:{contentType:type}});return json({url:`/api/media/${key}`,type});
+  const key=`${crypto.randomUUID()}.${ext}`;
+  const statements=[db.prepare('INSERT INTO media(id,type,size,created_at) VALUES(?,?,?,?)').bind(key,type,bytes.byteLength,now)];
+  // 768 KiB is divisible by 3, so base64 chunks can be joined without interior padding.
+  for(let start=0,part=0;start<b.length;start+=786432,part++){
+   let binary='';const chunk=b.subarray(start,start+786432);for(let i=0;i<chunk.length;i+=8192)binary+=String.fromCharCode(...chunk.subarray(i,i+8192));
+   statements.push(db.prepare('INSERT INTO media_chunks(media_id,part,data) VALUES(?,?,?)').bind(key,part,btoa(binary)));
+  }
+  await db.batch(statements);return json({url:`/api/media/${key}`,type});
  }
  return json({error:'Not found.'},404);
  }catch(e){return json({error:e.status?e.message:'The server could not complete this request. Please try again.'},e.status||500)}

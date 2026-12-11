@@ -4,10 +4,10 @@ import {Miniflare,convertV4MiniflareOptions} from 'miniflare';
 import {readFileSync} from 'node:fs';
 import {pbkdf2Sync} from 'node:crypto';
 const password='test-password-only-1234',salt='test-salt';
-test('authenticated edit, draft isolation, upload, publish, conflicts, trash and logout',async()=>{
- const mf=new Miniflare(convertV4MiniflareOptions({workers:[{name:"cms",modules:true,script:readFileSync(new URL('../functions/api/[[path]].js',import.meta.url),'utf8')+'\nexport default {fetch(request,env){return onRequest({request,env})}}',d1Databases:['DB'],r2Buckets:['MEDIA'],bindings:{ADMIN_PASSWORD_HASH:`100000:${salt}:${pbkdf2Sync(password,salt,100000,32,'sha256').toString('hex')}`}}]}));
+test('authenticated edit, draft isolation, staged upload, publish, conflicts, trash and logout',async()=>{
+ const mf=new Miniflare(convertV4MiniflareOptions({workers:[{name:"cms",modules:true,script:readFileSync(new URL('../functions/api/[[path]].js',import.meta.url),'utf8').replace(/import .*?;\n/, '') + '\nasync function publishToGitHub(env,content,files){if(env.GITHUB_TOKEN!=="test-token")throw Error("test failure");return {commit:"test-commit",files:files.map(f=>({id:f.id,sha:"test-blob"}))}}'+'\nexport default {fetch(request,env){return onRequest({request,env})}}',d1Databases:['DB'],bindings:{GITHUB_TOKEN:'test-token',ADMIN_PASSWORD_HASH:`100000:${salt}:${pbkdf2Sync(password,salt,100000,32,'sha256').toString('hex')}`}}]}));
  try{
- const db=await mf.getD1Database('DB');for(const statement of readFileSync(new URL('../migrations/0001_cms.sql',import.meta.url),'utf8').split(';').filter(s=>s.trim()))await db.prepare(statement).run();
+ const db=await mf.getD1Database('DB');for(const statement of ['0001_cms.sql','0002_github_media.sql'].map(name=>readFileSync(new URL('../migrations/'+name,import.meta.url),'utf8')).join('\n').split(';').filter(s=>s.trim()))await db.prepare(statement).run();
  let cookie='';
  const call=(path,method='GET',body,extra={})=>mf.dispatchFetch('https://example.com/api/'+path,{method,headers:{Origin:'https://example.com',Cookie:cookie,'Content-Type':'application/json',...extra},body:body===undefined?undefined:typeof body==='string'||body instanceof Uint8Array?body:JSON.stringify(body)});
  assert.equal((await call('draft')).status,401);
@@ -21,7 +21,8 @@ test('authenticated edit, draft isolation, upload, publish, conflicts, trash and
  assert.equal((await (await call('content')).json()).works[0].title,'Original');
  assert.equal((await call('draft','PUT',{content,revision:0})).status,409);
  assert.equal((await call('upload','POST','<svg onload="evil()"></svg>')).status,400);
- const upload=await call('upload','POST',new Uint8Array([255,216,255,1,2,3]),{'Content-Type':'image/jpeg'});assert.equal(upload.status,200);const media=(await upload.json()).url;
+ const upload=await call('upload','POST',new Uint8Array([255,216,255,...new Array(800000).fill(7)]),{'Content-Type':'image/jpeg'});assert.equal(upload.status,200);const media=(await upload.json()).url;
+ const mediaResponse=await call(media.slice(5));assert.equal((await mediaResponse.arrayBuffer()).byteLength,800003);
  const savedCookie=cookie;cookie='';assert.equal((await call(media.slice(5))).status,404);cookie=savedCookie;
  content.works[0].images=[media];res=await call('draft','PUT',{content,revision});revision=(await res.json()).revision;
  res=await call('publish','POST',{revision});assert.equal(res.status,200);revision=(await res.json()).revision;
