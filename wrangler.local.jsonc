@@ -1,0 +1,8 @@
+{
+  // Local testing only. Production bindings are managed in the Pages dashboard.
+  "name": "kiko-local",
+  "compatibility_date": "2026-12-01",
+  "pages_build_output_dir": "dist",
+  "d1_databases": [{"binding":"DB","database_name":"kiko-local","database_id":"00000000-0000-0000-0000-000000000001"}],
+  "r2_buckets": [{"binding":"MEDIA","bucket_name":"kiko-local-media"}]
+}

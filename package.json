@@ -1,0 +1,15 @@
+{
+  "name": "kiko-portfolio",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "wrangler pages dev dist --d1 DB=00000000-0000-0000-0000-000000000001 --r2 MEDIA",
+    "test": "node --test tests/*.test.mjs",
+    "password": "node scripts/password.mjs",
+    "db:local": "wrangler d1 execute DB --local --config wrangler.local.jsonc --file migrations/0001_cms.sql"
+  },
+  "devDependencies": {
+    "miniflare": "^5.20261208.1",
+    "wrangler": "^4.0.0"
+  }
+}
