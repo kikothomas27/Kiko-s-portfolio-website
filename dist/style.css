@@ -10,3 +10,14 @@
 .manage-row{max-width:1440px;margin:0 auto;padding:12px 72px 72px;display:flex;justify-content:flex-end}.manage-button{position:static;border:0;background:none;color:#777;padding:6px 0;font-size:10px;line-height:1.5;cursor:pointer}@media(max-width:760px){.manage-row{padding:12px 23px 88px}}#admin-dialog{padding:0;border:1px solid #ddd;border-radius:12px;width:min(1180px,96vw);max-width:96vw;height:92vh;max-height:92vh}#admin-dialog::backdrop{background:#0008}#admin-dialog iframe{border:0;width:100%;height:calc(100% - 42px)}#admin-close{display:block;margin:6px 12px 6px auto;padding:5px 10px;cursor:pointer}.exhibition-title h1{overflow-wrap:anywhere}.exhibition-image button{width:100%}
 
 .exhibition-image figcaption span:first-child{white-space:pre-line;overflow-wrap:anywhere;font-size:12px}
+
+#artist-bio{flex:1;min-width:0;margin:0 32px 0 24px;font-size:14px;line-height:1.5;text-wrap:balance}
+.exhibition-title{border-top:1px solid #ddd}
+@media(max-width:760px){
+ header:has(#artist-bio:not([hidden])){gap:18px 12px}
+ #artist-bio{margin:0;font-size:12px;line-height:1.4}
+}
+@media(max-width:360px){
+ header:has(#artist-bio:not([hidden])) .site-logo{width:66px}
+ header:has(#artist-bio:not([hidden])) #menu{padding-left:0}
+}

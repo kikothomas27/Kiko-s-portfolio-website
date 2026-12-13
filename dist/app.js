@@ -15,6 +15,7 @@ function gallery(item,start=0,end=item.images.length){
 }
 function render(){
  const route=location.hash.slice(1)||'home',works=content.works.filter(x=>!x.deleted),shows=content.shows.filter(x=>!x.deleted);let title='';
+ document.querySelector('#artist-bio').hidden=!(route==='home'||route.startsWith('shows/'));
  nav.classList.remove('open');menu.setAttribute('aria-expanded','false');menu.querySelector('span').textContent='+';
  document.querySelectorAll('nav a').forEach(a=>{a.removeAttribute('aria-current');if(route.split('/')[0]===a.hash.slice(1))a.setAttribute('aria-current','page')});
  if(route==='home'||route.startsWith('shows/')){
