@@ -1,4 +1,3 @@
-import {publishToGitHub} from '../../lib/github.js';
 const enc=new TextEncoder();
 const json=(body,status=200,headers={})=>Response.json(body,{status,headers:{'Cache-Control':'no-store','X-Content-Type-Options':'nosniff',...headers}});
 const hex=b=>Array.from(new Uint8Array(b),x=>x.toString(16).padStart(2,'0')).join('');
@@ -61,7 +60,7 @@ export async function onRequest({request:req,env}){
   const key=path.slice(6);if(!/^[a-f0-9-]+\.(jpg|png|webp|pdf)$/.test(key))return json({error:'Not found.'},404);
   const media=await db.prepare('SELECT type,size,github_sha FROM media WHERE id=?').bind(key).first();if(!media)return json({error:'Not found.'},404);
   // Prefer the deployed GitHub asset; staged bytes cover the brief deployment interval.
-  if(media.github_sha&&env.ASSETS){const asset=await env.ASSETS.fetch(new Request(new URL('/assets/'+key,req.url)));if(asset.ok&&asset.headers.get('content-type')?.split(';')[0]===media.type)return new Response(asset.body,{headers:{'Content-Type':media.type,'Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff'}})}
+  if(env.ASSETS){const asset=await env.ASSETS.fetch(new Request(new URL('/assets/'+key,req.url)));if(asset.ok&&asset.headers.get('content-type')?.split(';')[0]===media.type)return new Response(asset.body,{headers:{'Content-Type':media.type,'Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff'}})}
   const chunks=await db.prepare('SELECT data FROM media_chunks WHERE media_id=? ORDER BY part').bind(key).all();
   const bytes=new Uint8Array(media.size);let offset=0;for(const chunk of chunks.results){const part=atob(chunk.data);for(let i=0;i<part.length;i++)bytes[offset++]=part.charCodeAt(i)}
   if(offset!==media.size)return json({error:'File unavailable.'},404);
@@ -81,7 +80,7 @@ export async function onRequest({request:req,env}){
   const result=await db.prepare('UPDATE content SET draft=?,revision=revision+1 WHERE id=1 AND revision=? AND NOT EXISTS(SELECT 1 FROM publish_lock WHERE expires>?)').bind(value,data.revision,now).run();if(!result.meta.changes)fail('Content changed in another window. Reload before saving.',409);return json({revision:data.revision+1});
  }
  if(path==='publish'&&req.method==='POST'){
-  if(!env.GITHUB_TOKEN)fail('GitHub publishing has not been connected yet.',503);
+
   const data=await body(req,1000),lockToken=crypto.randomUUID();
   const lock=await db.prepare('UPDATE publish_lock SET token=?,expires=? WHERE id=1 AND expires<=?').bind(lockToken,now+600,now).run();
   if(!lock.meta.changes)fail('Another publication is in progress. Please wait before trying again.',409);
@@ -89,22 +88,11 @@ export async function onRequest({request:req,env}){
    const row=await db.prepare('SELECT draft,revision FROM content WHERE id=1').first();if(!row||row.revision!==data.revision)fail('Save the latest draft before publishing.',409);
    const content=publicContent(validateContent(JSON.parse(row.draft))),keys=new Set();
    for(const item of [...content.works,...content.shows]){if(!item.images.length)fail(`Add an image to “${item.title}” before publishing.`);for(const file of [...item.images,item.publication].filter(x=>x?.startsWith('/api/media/')))keys.add(file.slice(11))}
-   const files=[];let newCount=0,totalBytes=0;
-   const mediaRows=await db.prepare('SELECT id,github_sha,size FROM media WHERE id IN (SELECT value FROM json_each(?))').bind(JSON.stringify([...keys])).all();
-   const mediaMap=new Map(mediaRows.results.map(m=>[m.id,m]));
-   for(const id of keys){
-    const media=mediaMap.get(id);if(!media)fail('An uploaded file is missing. Please upload it again.');
-    if(media.github_sha){files.push({id,sha:media.github_sha});continue}
-    // Keep each publish within the free runtime's request and memory limits.
-    newCount++;totalBytes+=media.size;if(newCount>10||totalBytes>30*1024*1024)fail('Publish up to 10 new files (30 MB total) at a time. Move other new items to the recycle bin, then restore and publish them next.');
-    const chunks=await db.prepare('SELECT data FROM media_chunks WHERE media_id=? ORDER BY part').bind(id).all();
-    const base64=chunks.results.map(x=>x.data).join('');if(!base64)fail('An uploaded file is missing.');files.push({id,base64});
-   }
-   const publication=await publishToGitHub(env,content,files);
-   const updates=publication.files.filter(file=>!mediaMap.get(file.id)?.github_sha).map(file=>db.prepare('UPDATE media SET github_sha=? WHERE id=?').bind(file.sha,file.id));
-   updates.push(db.prepare('UPDATE content SET published=?,published_at=?,revision=revision+1 WHERE id=1 AND revision=?').bind(JSON.stringify(content),new Date().toISOString(),data.revision));
-   await db.batch(updates);
-   return json({revision:data.revision+1,commit:publication.commit});
+   const media=await db.prepare('SELECT count(*) AS n FROM media WHERE id IN (SELECT value FROM json_each(?))').bind(JSON.stringify([...keys])).first();
+   if(media.n!==keys.size)fail('An uploaded file is missing. Please upload it again.');
+   const result=await db.prepare('UPDATE content SET published=?,published_at=?,revision=revision+1 WHERE id=1 AND revision=?').bind(JSON.stringify(content),new Date().toISOString(),data.revision).run();
+   if(!result.meta.changes)fail('Save the latest draft before publishing.',409);
+   return json({revision:data.revision+1});
   }finally{await db.prepare('UPDATE publish_lock SET expires=0,token=NULL WHERE id=1 AND token=?').bind(lockToken).run()}
  }
 

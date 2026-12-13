@@ -1,0 +1,28 @@
+name: Back up published portfolio
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '7,22,37,52 * * * *'
+permissions:
+  contents: write
+concurrency:
+  group: portfolio-backup
+  cancel-in-progress: false
+jobs:
+  backup:
+    if: github.repository == 'kikothomas27/Kiko-s-portfolio-website' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /scripts/sync.mjs
+            /lib/github.js
+            /package.json
+            /dist/content.json
+      - run: node scripts/sync.mjs
+        env:
+          GITHUB_TOKEN: ${{ github.token }}

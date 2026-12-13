@@ -5,7 +5,7 @@ import {readFileSync} from 'node:fs';
 import {pbkdf2Sync} from 'node:crypto';
 const password='test-password-only-1234',salt='test-salt';
 test('authenticated edit, draft isolation, staged upload, publish, conflicts, trash and logout',async()=>{
- const mf=new Miniflare(convertV4MiniflareOptions({workers:[{name:"cms",modules:true,script:readFileSync(new URL('../functions/api/[[path]].js',import.meta.url),'utf8').replace(/import .*?;\n/, '') + '\nasync function publishToGitHub(env,content,files){if(env.GITHUB_TOKEN!=="test-token")throw Error("test failure");return {commit:"test-commit",files:files.map(f=>({id:f.id,sha:"test-blob"}))}}'+'\nexport default {fetch(request,env){return onRequest({request,env})}}',d1Databases:['DB'],bindings:{GITHUB_TOKEN:'test-token',ADMIN_PASSWORD_HASH:`100000:${salt}:${pbkdf2Sync(password,salt,100000,32,'sha256').toString('hex')}`}}]}));
+ const mf=new Miniflare(convertV4MiniflareOptions({workers:[{name:"cms",modules:true,script:readFileSync(new URL('../functions/api/[[path]].js',import.meta.url),'utf8')+'\nexport default {fetch(request,env){return onRequest({request,env})}}',d1Databases:['DB'],bindings:{ADMIN_PASSWORD_HASH:`100000:${salt}:${pbkdf2Sync(password,salt,100000,32,'sha256').toString('hex')}`}}]}));
  try{
  const db=await mf.getD1Database('DB');for(const statement of ['0001_cms.sql','0002_github_media.sql'].map(name=>readFileSync(new URL('../migrations/'+name,import.meta.url),'utf8')).join('\n').split(';').filter(s=>s.trim()))await db.prepare(statement).run();
  let cookie='';
