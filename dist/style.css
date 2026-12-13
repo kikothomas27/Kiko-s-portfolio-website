@@ -11,16 +11,19 @@
 
 .exhibition-image figcaption span:first-child{white-space:pre-line;overflow-wrap:anywhere;font-size:12px}
 
-#artist-bio{flex:1;min-width:0;margin:0 32px 0 24px;font-size:14px;line-height:1.5;text-wrap:balance}
-.exhibition-title{border-top:1px solid #ddd}
+header{padding-top:54px;padding-bottom:32px}
+.name .site-logo{height:86px;width:108px;object-fit:cover;object-position:50% 26%}
+header nav{text-transform:uppercase;color:#555;letter-spacing:.12em}
+.exhibition-title,.home-show{border-top:1px solid #ddd}
+.home-show{text-align:center;padding:48px 0 52px}
+.home-show h1{font:italic 700 clamp(22px,2.3vw,34px)/1.45 Arial,sans-serif;letter-spacing:.22em;text-transform:uppercase;text-wrap:balance;overflow-wrap:anywhere;margin:0}
+.home-venue{margin-top:18px;font-size:17px;letter-spacing:.07em;text-transform:uppercase;line-height:1.55}
+.home-show p{margin:0}
+.home-show .home-dates{margin-top:12px;font-size:11px;letter-spacing:.15em;text-transform:uppercase;color:#666}
 @media(max-width:760px){
- header:has(#artist-bio:not([hidden])){gap:18px 12px}
- #artist-bio{margin:0;font-size:12px;line-height:1.4}
+ header{padding:28px 23px 24px}
+ .name .site-logo{width:80px;height:64px}
+ .home-show{padding:32px 0 36px}
+ .home-show h1{font-size:20px;letter-spacing:.14em}
+ .home-venue{font-size:14px;margin-top:14px}
 }
-@media(max-width:360px){
- header:has(#artist-bio:not([hidden])) .site-logo{width:66px}
- header:has(#artist-bio:not([hidden])) #menu{padding-left:0}
-}
-/* The logo artwork already includes white space below the mark. */
-header:has(#artist-bio:not([hidden])){padding-bottom:0}
-@media(max-width:760px){header:has(nav.open){padding-bottom:20px}}
