@@ -24,8 +24,11 @@ test('authenticated edit, draft isolation, staged upload, publish, conflicts, tr
  const upload=await call('upload','POST',new Uint8Array([255,216,255,...new Array(800000).fill(7)]),{'Content-Type':'image/jpeg'});assert.equal(upload.status,200);const media=(await upload.json()).url;
  const mediaResponse=await call(media.slice(5));assert.equal((await mediaResponse.arrayBuffer()).byteLength,800003);
  const savedCookie=cookie;cookie='';assert.equal((await call(media.slice(5))).status,404);cookie=savedCookie;
- content.works[0].images=[media];res=await call('draft','PUT',{content,revision});revision=(await res.json()).revision;
+ content.works[0].images=[media];content.works[0].captions=['Detail 1'];content.works[0].fileNames=['studio.jpg'];res=await call('draft','PUT',{content,revision});revision=(await res.json()).revision;
  res=await call('publish','POST',{revision});assert.equal(res.status,200);revision=(await res.json()).revision;
+ assert.deepEqual((await (await call('draft')).json()).content.works[0].fileNames,['studio.jpg']);
+ const published=(await (await call('content')).json()).works[0];
+ assert.deepEqual(published.captions,['Detail 1']);assert.equal(published.fileNames,undefined);
  cookie='';assert.equal((await call(media.slice(5))).status,200);assert.equal((await (await call('content')).json()).works[0].title,'Private draft');cookie=savedCookie;
  content.works[0].deleted=true;res=await call('draft','PUT',{content,revision});revision=(await res.json()).revision;res=await call('publish','POST',{revision});assert.equal(res.status,200);assert.equal((await (await call('content')).json()).works.length,0);
  assert.equal((await (await call('draft')).json()).content.works[0].deleted,true);

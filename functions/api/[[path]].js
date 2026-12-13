@@ -23,6 +23,12 @@ export function validateContent(data){
    if(!out.title.trim())fail('Every item needs a title.');
    if(!Array.isArray(item.images)||item.images.length>40)fail('Invalid images.');
    out.images=item.images.map(s=>{text(s,300);if(!/^(assets\/[^/]+|\/api\/media\/[a-f0-9-]+\.(jpg|png|webp|pdf))$/.test(s)||s.endsWith('.pdf'))fail('Invalid image path.');return s});
+   for(const [key,limit] of [['captions',2000],['fileNames',512]]){
+    if(item[key]!==undefined){
+     if(!Array.isArray(item[key])||item[key].length!==out.images.length)fail('Image details must match the images.');
+     out[key]=item[key].map(value=>text(value,limit));
+    }
+   }
    out.publication=text(item.publication||'',1000);
    if(out.publication&&!/^\/api\/media\/[a-f0-9-]+\.pdf$/.test(out.publication)&&!/^assets\/[a-f0-9-]+\.pdf$/.test(out.publication)&&!/^https:\/\//.test(out.publication))fail('Use an HTTPS publication link.');
    result[kind].push(out);
@@ -31,7 +37,8 @@ export function validateContent(data){
  if(result.featuredShow&&!result.shows.some(s=>s.id===result.featuredShow&&!s.deleted))fail('Choose an existing show for the homepage.');
  return result;
 }
-const publicContent=d=>({...d,works:d.works.filter(x=>!x.deleted),shows:d.shows.filter(x=>!x.deleted)});
+const visibleItems=items=>items.filter(x=>!x.deleted).map(({fileNames,...item})=>item);
+const publicContent=d=>({...d,works:visibleItems(d.works),shows:visibleItems(d.shows)});
 async function body(req,max=1200000){if(Number(req.headers.get('content-length'))>max)fail('Request too large.',413);const raw=await req.text();if(raw.length>max)fail('Request too large.',413);try{return JSON.parse(raw)}catch{fail('Invalid JSON.')}}
 export async function onRequest({request:req,env}){
  try{

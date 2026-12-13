@@ -7,7 +7,7 @@ This repository contains the public portfolio, the editor and the automatic back
 ## For the artist
 
 1. Open **Manage** below the footer and sign in. Choose **Works** or **Shows**. Search by title, select an existing entry or add one.
-2. Enter a title and add at least one image before publishing. The first image is the cover. Use arrows to change the image order and **Move item earlier/later** to change list order.
+2. Enter a title and add at least one image before publishing. The first image is the cover. Each thumbnail shows its filename. Edit Caption under each image. Blank captions use the title. Captions follow the image when reordered. Use arrows to change the image order and **Move item earlier/later** to change list order.
 3. For a show, optionally add a PDF or HTTPS link. Check **Feature this show on the homepage** to replace the featured show. The old show stays in Shows. Update its category manually if needed.
 4. **Preview** includes unsaved edits. **Save draft** saves privately. **Publish changes** saves and publishes the entire workspace, including edits in the other tab. Check both lists first.
 5. To remove an entry, move it to the recycle bin and publish. To bring it back, enable **Show recycle bin**, restore it and publish again. Sign out when finished.

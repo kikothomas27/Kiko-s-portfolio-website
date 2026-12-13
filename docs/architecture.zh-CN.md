@@ -38,6 +38,7 @@
 | id | 新建时生成 UUID。已有短 ID 保留。只允许小写字母、数字、连字符，最多 100 字符。改标题不改链接 |
 | title、year、alt、description | 标题不能为空。年份按文字保存。图片共用 alt，空时回退标题。说明为纯文本，空行分段 |
 | images | 有序路径数组，最多 40 张。草稿可无图，发布时每条可见记录至少一张。首图同时用作封面 |
+| captions、fileNames | 与 images 按位置对应，排序和移除时同步变化。图注最多 2,000 字符，留空显示标题。上传原文件名仅存草稿，旧图从路径读取文件名。 |
 | medium、dimensions | 作品材料与尺寸 |
 | category、dates、venue | 展览分类、日期、场地及地址，均为手填文字 |
 | artists、curator、photography、publication | 艺术家、策展、摄影与出版物。出版物支持 HTTPS 链接或上传 PDF |

@@ -6,7 +6,13 @@ const image=(w,i=0)=>w.images?.[i]?`<img src="${esc(safeImage(w.images[i]))}" al
 const card=w=>`<a class="card" href="#work/${esc(w.id)}">${image(w)}<div class="caption"><span>${esc(w.title)}</span><span class="year">${esc(w.year)}</span></div></a>`;
 let content={works:[],shows:[]};
 menu.onclick=()=>{const open=menu.getAttribute('aria-expanded')!=='true';menu.setAttribute('aria-expanded',open);nav.classList.toggle('open',open);menu.querySelector('span').textContent=open?'−':'+'};
-function gallery(item){return item.images.map((src,i)=>`<figure class="exhibition-image"><button data-image="${esc(safeImage(src))}" data-caption="${esc(item.title)}" aria-label="Enlarge image ${i+1}">${image(item,i)}</button><figcaption>${esc(item.title)} · ${i+1} / ${item.images.length}</figcaption></figure>`).join('')}
+function gallery(item,start=0,end=item.images.length){
+ return item.images.slice(start,end).map((src,index)=>{
+  const i=start+index;
+  const caption=item.captions?.[i]?.trim()||item.title;
+  return `<figure class="exhibition-image"><button data-image="${esc(safeImage(src))}" data-caption="${esc(caption)}" aria-label="Enlarge image ${i+1}">${image(item,i)}</button><figcaption><span>${esc(caption)}</span><span>${i+1} / ${item.images.length}</span></figcaption></figure>`;
+ }).join('');
+}
 function render(){
  const route=location.hash.slice(1)||'home',works=content.works.filter(x=>!x.deleted),shows=content.shows.filter(x=>!x.deleted);let title='';
  nav.classList.remove('open');menu.setAttribute('aria-expanded','false');menu.querySelector('span').textContent='+';
@@ -15,7 +21,7 @@ function render(){
   const show=shows.find(s=>s.id===(route==='home'?content.featuredShow:route.split('/')[1]))||(route==='home'?shows[0]:null);
   if(!show){main.innerHTML='<h1>Kiko Thomas</h1><p>No exhibition to display.</p><a href="#work">Explore selected works →</a>';return}
   title=show.title;const publication=/^(https:\/\/|\/api\/media\/|assets\/)/.test(show.publication||'')?`<a href="${esc(show.publication)}" target="_blank" rel="noopener">View exhibition publication ↗</a>`:'';
-  main.innerHTML=`<section class="exhibition">${route!=='home'?'<a class="back" href="#shows">← All shows</a>':''}<div class="artist-intro"><p>Kiko Thomas is an interdisciplinary artist based in Los Angeles.</p><a href="#about">About the artist ↗</a></div><div class="exhibition-title"><div><p class="eyebrow">${esc(show.category)} · ${esc(show.year)}</p><h1>${esc(show.title)}</h1></div><div class="exhibition-meta">${paragraphs(show.venue)}${paragraphs(show.dates)}<a href="#shows/${esc(show.id)}">View show →</a></div></div>${gallery({...show,images:show.images.slice(0,1)})}<div class="exhibition-story"><h2>About the exhibition</h2><div>${paragraphs(show.description)}</div></div><section class="installation-views">${gallery({...show,images:show.images.slice(1)})}</section><details class="credits"><summary>Exhibition information & credits</summary><dl>${['artists','venue','dates','curator','photography'].filter(k=>show[k]).map(k=>`<dt>${esc(k[0].toUpperCase()+k.slice(1))}</dt><dd>${paragraphs(show[k])}</dd>`).join('')}</dl>${publication}</details></section>`;
+  main.innerHTML=`<section class="exhibition">${route!=='home'?'<a class="back" href="#shows">← All shows</a>':''}<div class="artist-intro"><p>Kiko Thomas is an interdisciplinary artist based in Los Angeles.</p><a href="#about">About the artist ↗</a></div><div class="exhibition-title"><div><p class="eyebrow">${esc(show.category)} · ${esc(show.year)}</p><h1>${esc(show.title)}</h1></div><div class="exhibition-meta">${paragraphs(show.venue)}${paragraphs(show.dates)}<a href="#shows/${esc(show.id)}">View show →</a></div></div>${gallery(show,0,1)}<div class="exhibition-story"><h2>About the exhibition</h2><div>${paragraphs(show.description)}</div></div><section class="installation-views">${gallery(show,1)}</section><details class="credits"><summary>Exhibition information & credits</summary><dl>${['artists','venue','dates','curator','photography'].filter(k=>show[k]).map(k=>`<dt>${esc(k[0].toUpperCase()+k.slice(1))}</dt><dd>${paragraphs(show[k])}</dd>`).join('')}</dl>${publication}</details></section>`;
  }else if(route==='shows'){
   title='Shows';main.innerHTML=`<div class="work-head"><h1>Shows</h1></div><div class="shows-list">${shows.map(s=>`<a class="show-card" href="#shows/${esc(s.id)}">${image(s)}<div><p class="eyebrow">${esc(s.year)} · ${esc(s.category)}</p><h2>${esc(s.title)}</h2>${paragraphs(s.venue)}<span class="text-link">View show →</span></div></a>`).join('')||'<p>Exhibitions coming soon.</p>'}</div>`;
  }else if(route==='work'){
